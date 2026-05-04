@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+env/
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Local settings & envs
+.env
+*.env
+
+# Logs and runtime data
+agentic_rag_project/logs/
+*.log
+
+# Vector DB / index (do not commit binary indexes)
+agentic_rag_project/vector_store/
+*.faiss
+
+# Build / dist
+build/
+dist/
+*.egg-info/
+
+# MacOS
+.DS_Store
