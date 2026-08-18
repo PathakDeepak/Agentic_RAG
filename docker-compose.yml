@@ -1,0 +1,23 @@
+version: "3.9"
+
+services:
+  rag-app:
+    build: .
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    volumes:
+      - rag_uploads:/app/agentic_rag_project/uploads
+      - rag_vector_store:/app/agentic_rag_project/vector_store
+      - rag_sqlite:/app/agentic_rag_project/db_data
+      - rag_chromadb:/app/agentic_rag_project/chromadb
+      - rag_logs:/app/agentic_rag_project/logs
+    restart: unless-stopped
+
+volumes:
+  rag_uploads:
+  rag_vector_store:
+  rag_sqlite:
+  rag_chromadb:
+  rag_logs:

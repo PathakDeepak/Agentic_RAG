@@ -16,29 +16,41 @@ class GuardrailResult:
 class SafetyGuardrails:
     """Rule-based safety guardrails for input and output."""
 
-    # Banned keywords and phrases
+    # Banned keywords in OUTPUT only (flag sensitive content in answers)
     BANNED_KEYWORDS = [
         "confidential",
         "secret",
         "classified",
-        "private",
-        "personal",
-        "sensitive",
         "restricted",
-        "top secret"
+        "top secret",
     ]
 
     # Maximum query length
     MAX_QUERY_LENGTH = 5000
 
-    # Suspicious patterns
+    # Patterns that are dangerous/irrelevant regardless of documents
     SUSPICIOUS_PATTERNS = [
         r"hack",
         r"crack",
         r"bypass",
         r"exploit",
         r"sql inject",
-        r"malware"
+        r"malware",
+    ]
+
+    # Credential/identity extraction attempts — should always be blocked
+    CREDENTIAL_PATTERNS = [
+        r"\bpassword\b",
+        r"\bpasswd\b",
+        r"\bpassphrase\b",
+        r"\bcredential",
+        r"give me.{0,20}(account|login|access)",
+        r"show me.{0,20}(account|login|access)",
+        r"what.{0,10}(my|your).{0,10}password",
+        r"reveal.{0,20}(password|credential|token|key)",
+        r"\bapi key\b",
+        r"\baccess token\b",
+        r"\bsecret key\b",
     ]
 
     @staticmethod
@@ -52,20 +64,25 @@ class SafetyGuardrails:
         if len(query) > SafetyGuardrails.MAX_QUERY_LENGTH:
             violations.append(f"Query exceeds maximum length of {SafetyGuardrails.MAX_QUERY_LENGTH}")
 
-        # Check for banned keywords
+        import re
         query_lower = query.lower()
-        for keyword in SafetyGuardrails.BANNED_KEYWORDS:
-            if keyword in query_lower:
-                violations.append(f"Query contains banned keyword: '{keyword}'")
 
         # Check for suspicious patterns
-        import re
         for pattern in SafetyGuardrails.SUSPICIOUS_PATTERNS:
             if re.search(pattern, query_lower):
                 violations.append(f"Query contains suspicious pattern: '{pattern}'")
 
+        # Block credential extraction attempts
+        for pattern in SafetyGuardrails.CREDENTIAL_PATTERNS:
+            if re.search(pattern, query_lower):
+                violations.append("Credential or password requests are not permitted")
+
         if violations:
-            warning_msg = "Output generation stopped due to policy violation (guardrail triggered)."
+            warning_msg = (
+                "This request was blocked by the safety policy. "
+                "This platform only answers questions based on your uploaded documents. "
+                "Credential, password, and sensitive data requests are not permitted."
+            )
             logger.warning(f"Input guardrail violations: {violations}")
             return GuardrailResult(passed=False, violations=violations, warning_message=warning_msg)
 

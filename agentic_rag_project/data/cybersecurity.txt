@@ -1,0 +1,89 @@
+Cybersecurity: Protecting the Digital World
+
+What is Cybersecurity?
+Cybersecurity is the practice of protecting computer systems, networks, programs, and data from digital attacks, unauthorized access, damage, or theft. As society has become increasingly dependent on digital infrastructure — from banking and healthcare to power grids and communication — cybersecurity has become a critical discipline for individuals, organizations, and governments.
+
+The global cost of cybercrime is estimated to exceed $10 trillion annually by 2025, making it one of the largest economic threats in the world. A major cyberattack can disrupt hospitals, shut down pipelines, cripple financial systems, and compromise national security.
+
+Types of Cyber Threats
+
+Malware: Malicious software designed to damage or gain unauthorized access to systems. Types include:
+- Viruses: programs that replicate themselves and infect other files
+- Worms: self-replicating programs that spread across networks without human action
+- Trojans: malware disguised as legitimate software
+- Spyware: software that secretly monitors and collects user data
+- Adware: unwanted software that displays advertisements
+
+Ransomware: A particularly damaging form of malware that encrypts the victim's data and demands payment for the decryption key. High-profile ransomware attacks include:
+- WannaCry (2017): affected over 200,000 computers in 150 countries, including the UK's National Health Service, causing estimated losses of $4 billion
+- Colonial Pipeline (2021): shut down a major U.S. fuel pipeline for five days, causing fuel shortages across the East Coast
+- REvil and DarkSide: criminal ransomware gangs that targeted large corporations for multi-million dollar ransoms
+
+Phishing: Fraudulent attempts to obtain sensitive information (passwords, credit card numbers) by disguising as a trustworthy entity in emails, text messages, or fake websites. Spear phishing targets specific individuals with personalized messages, while whaling targets executives. Phishing is the most common entry point for cyberattacks, involved in over 90% of data breaches.
+
+Social Engineering: Manipulating people psychologically to reveal confidential information or perform actions. Attackers may impersonate IT staff, executives, or trusted partners. The most skilled social engineers exploit human emotions like urgency, fear, curiosity, or helpfulness.
+
+Man-in-the-Middle Attacks (MitM): An attacker secretly intercepts and potentially alters communications between two parties who believe they are communicating directly. Common on unsecured public Wi-Fi networks.
+
+Distributed Denial of Service (DDoS): Overwhelming a target's servers with traffic from many sources simultaneously, making services unavailable to legitimate users. Attackers often use botnets — networks of compromised computers — to amplify attacks.
+
+Zero-Day Exploits: Attacks that exploit previously unknown vulnerabilities in software before developers have had a chance to release a patch ("zero days" to fix it). These are highly valuable on black markets and are used by both criminal hackers and nation-state actors.
+
+SQL Injection: Attackers insert malicious SQL code into input fields of web applications to manipulate databases, steal data, or gain administrative access. It remains one of the most common web application vulnerabilities.
+
+Key Cybersecurity Concepts
+
+Encryption: The process of encoding data so it can only be read by someone with the correct key. HTTPS, used by websites, encrypts data in transit. End-to-end encryption, used by messaging apps like Signal and WhatsApp, ensures only sender and recipient can read messages.
+
+Authentication and Multi-Factor Authentication (MFA): Verifying the identity of a user. MFA requires users to provide two or more verification factors — typically something they know (password), something they have (phone), and something they are (fingerprint). MFA reduces account compromise risk by over 99%.
+
+Firewalls: Network security systems that monitor and control incoming and outgoing network traffic based on security rules. They create a barrier between trusted internal networks and untrusted external networks.
+
+Intrusion Detection and Prevention Systems (IDS/IPS): Tools that monitor networks for suspicious activity and can automatically block threats. Modern systems use machine learning to identify anomalies.
+
+Zero Trust Architecture: A security model based on the principle "never trust, always verify." Rather than assuming everything inside a network perimeter is safe, zero trust requires continuous authentication and authorization for every user, device, and application.
+
+Vulnerability Management: The continuous process of identifying, classifying, prioritizing, and fixing security vulnerabilities in systems before attackers can exploit them. Tools like penetration testing simulate attacks to find weaknesses.
+
+Incident Response: The structured approach to handling a cybersecurity breach or attack. A typical plan includes preparation, identification, containment, eradication, recovery, and post-incident review (lessons learned).
+
+Major Historical Cyberattacks
+
+Stuxnet (2010): A sophisticated computer worm believed to have been jointly developed by the United States and Israel, designed to sabotage Iran's nuclear centrifuges. It caused physical damage to about 1,000 centrifuges and is widely considered the first known cyberweapon used against physical infrastructure.
+
+Sony Pictures Hack (2014): North Korean hackers breached Sony Pictures, leaking unreleased films, employee personal data, and embarrassing internal emails, reportedly in retaliation for a film depicting the assassination of North Korea's leader.
+
+Equifax Data Breach (2017): Personal data of approximately 147 million Americans — including Social Security numbers, birth dates, and addresses — was exposed due to an unpatched web application vulnerability.
+
+SolarWinds Attack (2020): Russian intelligence hackers inserted malicious code into software updates for SolarWinds' Orion IT management platform, giving them access to networks of 18,000 organizations including U.S. government agencies. It remained undetected for months.
+
+Cybersecurity Best Practices for Individuals
+- Use strong, unique passwords for every account and store them with a password manager
+- Enable multi-factor authentication on all important accounts
+- Keep software and operating systems updated to patch known vulnerabilities
+- Be skeptical of unsolicited emails, links, and attachments
+- Use a VPN on public Wi-Fi networks
+- Back up important data regularly to an offline location
+- Use reputable antivirus and anti-malware software
+
+Cybersecurity in Organizations
+Organizations follow frameworks to manage cybersecurity risk:
+
+NIST Cybersecurity Framework: Developed by the U.S. National Institute of Standards and Technology, it provides a policy framework organized around five functions: Identify, Protect, Detect, Respond, and Recover.
+
+ISO/IEC 27001: An international standard for information security management systems (ISMS), widely adopted by organizations to demonstrate their commitment to security.
+
+SOC 2: A compliance framework for service organizations that specifies how they should manage customer data, particularly important for cloud service providers.
+
+Emerging Threats and the Future of Cybersecurity
+AI-powered attacks: Cybercriminals are using AI to craft more convincing phishing emails, automate vulnerability scanning, and develop adaptive malware that evades detection.
+
+Deepfakes: AI-generated realistic audio and video can impersonate executives or public figures, enabling sophisticated fraud.
+
+IoT vulnerabilities: Billions of internet-connected devices (smart home devices, industrial sensors, medical equipment) often have weak security, creating vast attack surfaces.
+
+Quantum computing threats: Quantum computers could eventually break current encryption algorithms. Researchers are developing post-quantum cryptography to address this future threat.
+
+Supply chain attacks: Targeting software vendors and third-party suppliers to compromise their downstream customers at scale (as demonstrated by SolarWinds).
+
+Cybersecurity is a continuous arms race between defenders and attackers. As technology evolves, so do the threats — making it one of the most dynamic and critically important fields in the modern world.

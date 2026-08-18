@@ -1,0 +1,86 @@
+Climate Change: Science, Impacts, and Solutions
+
+What is Climate Change?
+Climate change refers to long-term shifts in global temperatures and weather patterns. While some climate variation is natural, scientific evidence overwhelmingly shows that human activities since the Industrial Revolution have been the dominant driver of rapid climate change observed since the mid-20th century.
+
+The primary cause is the greenhouse effect: certain gases in Earth's atmosphere — carbon dioxide (CO2), methane (CH4), nitrous oxide (N2O), and water vapor — trap heat from the sun, preventing it from escaping into space. Human activities have dramatically increased the concentration of these gases.
+
+The Science of Global Warming
+Before industrialization, atmospheric CO2 concentration was approximately 280 parts per million (ppm). By 2023, it had risen to over 420 ppm — the highest level in at least 3 million years. The global average temperature has already risen approximately 1.2°C above pre-industrial levels.
+
+The Intergovernmental Panel on Climate Change (IPCC), which synthesizes research from thousands of scientists worldwide, has concluded with over 95% certainty that this warming is primarily caused by human activities, particularly:
+
+- Burning fossil fuels (coal, oil, natural gas) for energy and transportation — responsible for about 73% of global greenhouse gas emissions
+- Deforestation — trees absorb CO2, and their removal releases stored carbon while reducing future absorption capacity
+- Agriculture — livestock produce methane, and rice paddies and fertilizers emit nitrous oxide
+- Industrial processes — cement production, steel manufacturing, and chemical production release large quantities of CO2
+
+Key Climate Indicators
+Scientists track multiple indicators to measure climate change:
+
+Rising temperatures: Each of the last four decades has been successively warmer than any decade that preceded it since 1850.
+
+Melting ice: Arctic sea ice has declined approximately 13% per decade since satellite measurements began in 1979. The Greenland and Antarctic ice sheets are losing mass at accelerating rates.
+
+Rising sea levels: Global mean sea level has risen about 20 cm since 1900, with the rate of rise doubling in recent decades due to thermal expansion of water and melting ice.
+
+Ocean acidification: Oceans absorb about 25% of CO2 emitted by humans. This dissolves to form carbonic acid, lowering ocean pH — a serious threat to coral reefs and marine ecosystems.
+
+Extreme weather: Climate change intensifies heatwaves, droughts, floods, and hurricanes. The probability and severity of extreme weather events has increased measurably.
+
+Impacts on Ecosystems and Human Society
+The consequences of climate change are already being felt across the planet:
+
+Biodiversity loss: Rising temperatures are pushing many species toward extinction. Coral reefs, which support 25% of all marine species, are experiencing mass bleaching events. Polar bears, sea turtles, and migratory birds face habitat destruction.
+
+Food security: Crop yields of staples like wheat, rice, and maize are declining in many regions due to heat stress, drought, and unpredictable rainfall. The World Food Programme estimates that climate change could push an additional 130 million people into extreme hunger by 2050.
+
+Water scarcity: Glaciers that supply freshwater to hundreds of millions of people in Asia and South America are retreating. Meanwhile, droughts are becoming more frequent in regions like sub-Saharan Africa and the Mediterranean.
+
+Human displacement: Rising sea levels threaten low-lying coastal cities and island nations. The World Bank estimates that by 2050, up to 216 million people could be displaced within their own countries due to climate impacts.
+
+Health impacts: Climate change expands the range of infectious diseases like malaria and dengue fever, increases heat-related illness and death, and worsens air quality through increased wildfire smoke and pollen.
+
+Climate Tipping Points
+Scientists are particularly concerned about tipping points — thresholds in the climate system that, once crossed, trigger self-reinforcing changes that may be irreversible:
+
+- Collapse of the West Antarctic Ice Sheet could add 3–4 meters to sea levels
+- Dieback of the Amazon rainforest would release enormous carbon stores
+- Thawing of Arctic permafrost releases methane, a greenhouse gas 80 times more potent than CO2 over 20 years
+- Disruption of the Atlantic Meridional Overturning Circulation (AMOC) could drastically change weather patterns in Europe and North America
+
+The Paris Agreement and Global Targets
+In 2015, 196 countries adopted the Paris Agreement, committing to limit global warming to well below 2°C above pre-industrial levels and pursue efforts to limit it to 1.5°C. Each country submits Nationally Determined Contributions (NDCs) — pledges to reduce emissions.
+
+The 1.5°C target is considered critical because beyond this threshold, risks of extreme events, ecosystem collapse, and irreversible damage increase sharply. Current pledges, if fully implemented, would still result in approximately 2.5–3°C of warming by 2100 — far short of the Paris targets.
+
+Mitigation Strategies
+Mitigation means reducing the causes of climate change by cutting greenhouse gas emissions:
+
+Energy transition: Replacing fossil fuels with renewable energy sources — solar, wind, hydropower, and geothermal. Solar and wind energy costs have fallen by over 90% in the last decade, making them the cheapest source of new electricity in most of the world.
+
+Energy efficiency: Improving insulation, lighting, appliances, and industrial processes to use less energy for the same output. Buildings account for about 40% of energy consumption in developed countries.
+
+Electrification of transport: Electric vehicles (EVs) produce zero tailpipe emissions. As electricity grids become cleaner, EVs dramatically reduce transport emissions.
+
+Sustainable agriculture: Reducing meat consumption, improving livestock feed to lower methane emissions, and adopting regenerative farming practices that rebuild soil carbon.
+
+Reforestation: Planting trees and restoring forests, mangroves, and wetlands can absorb significant quantities of CO2. However, forests alone cannot offset current emission levels.
+
+Carbon capture: Technologies that remove CO2 from the atmosphere, including direct air capture machines and bioenergy with carbon capture and storage (BECCS), though these remain expensive at scale.
+
+Adaptation Strategies
+Adaptation means adjusting to the changes that are already occurring or are inevitable:
+
+- Building seawalls and flood defenses for coastal communities
+- Developing drought-resistant crop varieties
+- Designing cities to reduce urban heat island effects
+- Creating early warning systems for extreme weather events
+- Relocating vulnerable communities away from high-risk areas
+
+The Role of Individuals and Governments
+While systemic change requires government policy and corporate action, individual choices also matter. The most impactful personal actions include reducing air travel, eating less meat, switching to renewable energy at home, and choosing electric vehicles.
+
+However, researchers emphasize that systemic solutions — carbon pricing, clean energy mandates, international cooperation — are essential. The top 100 companies are responsible for 71% of global emissions, highlighting the scale of institutional change required.
+
+Climate change is the defining challenge of the 21st century. The decisions made in the coming decade will determine the trajectory of Earth's climate for centuries.

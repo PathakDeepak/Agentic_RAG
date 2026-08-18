@@ -1,216 +1,172 @@
-import os
-import numpy as np
 import logging
+import os
+from pathlib import Path
 from typing import List, Dict, Any, Tuple
-import faiss
+
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
 
 class EmbeddingManager:
-    """Handle embeddings and FAISS vector store."""
+    """
+    Embedding + vector store manager.
+    Uses ChromaDB (persistent, per-user collection) for storage,
+    with sentence-transformers for local embeddings.
+    """
 
     def __init__(
         self,
-        api_key: str = None,
-        base_url: str = None,
-        index_path: str = "vector_store/index.faiss"
+        index_path: str = "vector_store/default/index.faiss",  # kept for API compat
+        chroma_path: str = "chromadb",
+        collection_name: str = "default",
     ):
-        """Initialize with OpenAI API key and base URL."""
-        try:
-            from openai import OpenAI
-        except ImportError:
-            logger.error("OpenAI library not installed. Install with: pip install openai")
-            raise
+        # Derive collection name from index_path if not explicitly given
+        # e.g. "vector_store/abc-123/index.faiss" → collection "user_abc-123"
+        if collection_name == "default" and "vector_store/" in index_path:
+            user_dir = Path(index_path).parent.name
+            collection_name = f"user_{user_dir}"
 
-        # Use provided credentials or environment variables
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        self.base_url = base_url or os.getenv("OPENAI_BASE_URL")
+        self.collection_name = collection_name
+        self.model_name = "all-MiniLM-L6-v2"
+        self.model = None
+        self._chroma_path = chroma_path
+        self._client = None
+        self._collection = None
+        self.chunks_metadata: List[Dict[str, Any]] = []
 
-        if not self.api_key:
-            raise ValueError("OpenAI API key not found. Set OPENAI_API_KEY environment variable or pass api_key parameter.")
+        # kept for get_embedding_stats compatibility
+        self._indexed_chunks = 0
 
-        logger.info(f"Using API Key: {self.api_key[:20]}...")
-        logger.info(f"Using Base URL: {self.base_url}")
+        Path(chroma_path).mkdir(parents=True, exist_ok=True)
 
-        # Initialize OpenAI client with custom base URL if provided
-        try:
-            if self.base_url:
-                # For Vocareum or other custom endpoints
-                self.client = OpenAI(
-                    api_key=self.api_key,
-                    base_url=self.base_url,
-                    timeout=60.0  # Add explicit timeout
-                )
-                logger.info("✅ OpenAI client initialized with custom base URL")
-            else:
-                self.client = OpenAI(api_key=self.api_key)
-                logger.info("✅ OpenAI client initialized with default endpoint")
-        except TypeError as e:
-            if "proxies" in str(e):
-                logger.warning("Proxies parameter issue detected, retrying with alternative method...")
-                try:
-                    # Alternative initialization without timeout parameter
-                    self.client = OpenAI(
-                        api_key=self.api_key,
-                        base_url=self.base_url
-                    )
-                    logger.info("✅ OpenAI client initialized (alternative method)")
-                except Exception as e2:
-                    logger.error(f"❌ Alternative initialization also failed: {e2}")
-                    raise
-            else:
-                logger.error(f"❌ Error initializing OpenAI client: {e}")
-                raise
-        except Exception as e:
-            logger.error(f"❌ Error initializing OpenAI client: {e}")
-            raise
+    def _get_model(self):
+        if self.model is None:
+            from sentence_transformers import SentenceTransformer
+            self.model = SentenceTransformer(self.model_name)
+            logger.info("SentenceTransformer model loaded.")
+        return self.model
 
-        self.index_path = index_path
-        self.model = "text-embedding-3-small"
-        self.index = None
-        self.chunks_metadata = []
+    def _get_collection(self):
+        if self._collection is None:
+            import chromadb
+            self._client = chromadb.PersistentClient(path=self._chroma_path)
+            self._collection = self._client.get_or_create_collection(
+                name=self.collection_name,
+                metadata={"hnsw:space": "cosine"},
+            )
+            logger.info(f"ChromaDB collection '{self.collection_name}' ready.")
+        return self._collection
 
-        os.makedirs(os.path.dirname(index_path) or "vector_store", exist_ok=True)
+    # ── Public API (same as before) ──────────────────────────────────────────
 
     def embed_text(self, text: str) -> np.ndarray:
-        """Get embedding for a single text."""
-        try:
-            response = self.client.embeddings.create(
-                input=text,
-                model=self.model
-            )
-            return np.array(response.data[0].embedding, dtype=np.float32)
-        except Exception as e:
-            logger.error(f"Error embedding text: {e}")
-            raise
+        return self._get_model().encode(text, convert_to_numpy=True).astype(np.float32)
 
     def embed_chunks(self, chunks: List[Dict[str, Any]]) -> Tuple[np.ndarray, int]:
-        """
-        Embed all chunks and return embedding matrix.
-        Returns (embedding_matrix, embedding_dimension)
-        """
-        logger.info(f"Embedding {len(chunks)} chunks...")
-
-        embeddings = []
-        batch_size = 50
-
-        for i in range(0, len(chunks), batch_size):
-            batch = chunks[i:i + batch_size]
-            texts = [c['content'] for c in batch]
-
-            try:
-                response = self.client.embeddings.create(
-                    input=texts,
-                    model=self.model
-                )
-                for embedding_obj in response.data:
-                    embeddings.append(np.array(embedding_obj.embedding, dtype=np.float32))
-
-                logger.info(f"Embedded {min(i + batch_size, len(chunks))}/{len(chunks)} chunks")
-            except Exception as e:
-                logger.error(f"Error embedding batch: {e}")
-                raise
-
-        embedding_matrix = np.array(embeddings)
-        logger.info(f"Created embedding matrix: {embedding_matrix.shape}")
-
-        return embedding_matrix, embedding_matrix.shape[1]
+        texts = [c["content"] for c in chunks]
+        matrix = self._get_model().encode(
+            texts, convert_to_numpy=True, show_progress_bar=True
+        ).astype(np.float32)
+        return matrix, matrix.shape[1]
 
     def build_index(self, chunks: List[Dict[str, Any]]) -> None:
-        """Build and save FAISS index."""
-        logger.info("Building FAISS index...")
+        """Embed chunks and store in ChromaDB. Replaces any existing data."""
+        logger.info(f"Building index for collection '{self.collection_name}'...")
+        col = self._get_collection()
 
-        embedding_matrix, dim = self.embed_chunks(chunks)
+        # Clear existing data for this user before rebuilding
+        existing = col.count()
+        if existing > 0:
+            col.delete(where={"chunk_id": {"$ne": "__none__"}})
+            logger.info(f"Cleared {existing} existing vectors.")
 
-        # Create FAISS index
-        self.index = faiss.IndexFlatL2(dim)
-        self.index.add(embedding_matrix)
+        matrix, _ = self.embed_chunks(chunks)
+
+        ids = [f"chunk_{i}" for i in range(len(chunks))]
+        embeddings = matrix.tolist()
+        documents = [c["content"] for c in chunks]
+        metadatas = [
+            {
+                "chunk_id": c.get("chunk_id", f"chunk_{i}"),
+                "file_name": c.get("file_name", ""),
+                "page": str(c.get("page", 1)),
+            }
+            for i, c in enumerate(chunks)
+        ]
+
+        # Upsert in batches of 100
+        batch = 100
+        for i in range(0, len(chunks), batch):
+            col.upsert(
+                ids=ids[i:i+batch],
+                embeddings=embeddings[i:i+batch],
+                documents=documents[i:i+batch],
+                metadatas=metadatas[i:i+batch],
+            )
+
         self.chunks_metadata = chunks
-
-        # Save index
-        faiss.write_index(self.index, self.index_path)
-        logger.info(f"Index saved to {self.index_path}")
+        self._indexed_chunks = len(chunks)
+        logger.info(f"Index built: {len(chunks)} chunks in '{self.collection_name}'.")
 
     def load_index(self, chunks: List[Dict[str, Any]]) -> None:
-        """Load existing FAISS index."""
-        if os.path.exists(self.index_path):
-            self.index = faiss.read_index(self.index_path)
-            self.chunks_metadata = chunks
-            logger.info(f"Loaded index from {self.index_path}")
-        else:
-            logger.warning("Index not found. Building new index...")
-            self.build_index(chunks)
+        """
+        Restore metadata reference — ChromaDB is already persistent so
+        vectors are always there. We just need to re-attach the chunk list.
+        """
+        col = self._get_collection()
+        self.chunks_metadata = chunks
+        self._indexed_chunks = col.count()
+        logger.info(f"Collection '{self.collection_name}' loaded: {self._indexed_chunks} vectors.")
 
     def search(
-            self,
-            query: str,
-            k: int = 5,
-            metadata_filter: Dict[str, Any] = None
+        self,
+        query: str,
+        k: int = 5,
+        metadata_filter: Dict[str, Any] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Search for similar chunks.
-        Returns top-k most similar chunks with scores.
-        """
-        if self.index is None:
-            logger.error("Index not loaded. Call build_index first.")
+        """Return top-k similar chunks."""
+        col = self._get_collection()
+        if col.count() == 0:
+            logger.warning("Collection is empty.")
             return []
 
-        # Embed query
-        query_embedding = self.embed_text(query)
-        query_embedding = np.array([query_embedding], dtype=np.float32)
+        query_vec = self.embed_text(query).tolist()
 
-        # Search
-        distances, indices = self.index.search(query_embedding, k * 2)  # Get more for filtering
+        where = None
+        if metadata_filter and "file_name" in metadata_filter:
+            where = {"file_name": {"$eq": metadata_filter["file_name"]}}
 
-        results = []
-        count = 0
+        results = col.query(
+            query_embeddings=[query_vec],
+            n_results=min(k, col.count()),
+            where=where,
+            include=["documents", "metadatas", "distances"],
+        )
 
-        for idx, distance in zip(indices[0], distances[0]):
-            if idx < len(self.chunks_metadata):
-                chunk = self.chunks_metadata[idx]
+        output = []
+        for doc, meta, dist in zip(
+            results["documents"][0],
+            results["metadatas"][0],
+            results["distances"][0],
+        ):
+            output.append({
+                "chunk_id": meta.get("chunk_id", ""),
+                "content": doc,
+                "file_name": meta.get("file_name", ""),
+                "page": int(meta.get("page", 1)),
+                "score": float(dist),
+                "metadata": meta,
+            })
 
-                # Apply metadata filter if provided
-                if metadata_filter:
-                    if not self._matches_filter(chunk, metadata_filter):
-                        continue
-
-                results.append({
-                    'chunk_id': chunk['chunk_id'],
-                    'content': chunk['content'],
-                    'file_name': chunk['file_name'],
-                    'page': chunk.get('page', 1),
-                    'score': float(distance),
-                    'metadata': chunk['metadata']
-                })
-                count += 1
-
-                if count >= k:
-                    break
-
-        logger.info(f"Found {len(results)} similar chunks for query")
-        return results
-
-    @staticmethod
-    def _matches_filter(chunk: Dict[str, Any], filter_dict: Dict[str, Any]) -> bool:
-        """Check if chunk matches metadata filter."""
-        for key, value in filter_dict.items():
-            if key == 'file_name':
-                if chunk['file_name'].lower() != value.lower():
-                    return False
-            elif key in chunk['metadata']:
-                if chunk['metadata'][key] != value:
-                    return False
-        return True
+        return output
 
     def get_embedding_stats(self) -> Dict[str, Any]:
-        """Get embedding statistics."""
-        if self.index is None:
-            return {'indexed_chunks': 0, 'index_dimension': 0}
-
+        col = self._get_collection()
         return {
-            'indexed_chunks': self.index.ntotal,
-            'index_dimension': self.index.d,
-            'model': self.model,
-            'index_path': self.index_path
+            "indexed_chunks": col.count(),
+            "index_dimension": 384,
+            "model": self.model_name,
+            "backend": "ChromaDB",
+            "collection": self.collection_name,
         }

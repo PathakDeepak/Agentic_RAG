@@ -1,611 +1,362 @@
-import streamlit as st
 import logging
 import os
-import json
-from datetime import datetime
 from pathlib import Path
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('logs/rag_system.log'),
-        logging.StreamHandler()
-    ]
-)
-logger = logging.getLogger(__name__)
+import streamlit as st
+from dotenv import load_dotenv
 
-# Import custom modules
-from loader import DocumentLoader
-from chunking import ChunkingManager, ChunkingStrategy
-from embeddings import EmbeddingManager
-from tools import ToolSelector, ToolRegistry
-from agent import AgenticRAGEngine
-from guardrails import SafetyGuardrails, GuardrailMonitor
+load_dotenv()
 
-# Create logs directory
 Path("logs").mkdir(exist_ok=True)
 
-# Page config
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    handlers=[
+        logging.FileHandler("logs/rag_system.log"),
+        logging.StreamHandler(),
+    ],
+)
+
+from database import get_db, seed_defaults              # noqa: E402
+import views.login_view as login_view                   # noqa: E402
+import views.user_documents as user_documents           # noqa: E402
+import views.user_query as user_query                   # noqa: E402
+import views.user_history as user_history               # noqa: E402
+import views.user_profile as user_profile               # noqa: E402
+import views.admin_dashboard as admin_dashboard         # noqa: E402
+import views.admin_users as admin_users                 # noqa: E402
+import views.admin_conversations as admin_conversations # noqa: E402
+import views.admin_documents as admin_documents         # noqa: E402
+import views.admin_settings as admin_settings           # noqa: E402
+import views.admin_audit as admin_audit                 # noqa: E402
+from views.user_documents import try_auto_restore       # noqa: E402
+
 st.set_page_config(
-    page_title="Agentic Agentic_RAG System",
+    page_title="Agentic RAG Platform",
     page_icon="🤖",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-st.title("🤖 Agentic Agentic_RAG System")
-st.markdown("**Production-Grade Retrieval-Augmented Generation with Agent-Based Tool Selection**")
+# ── Global CSS ────────────────────────────────────────────────────────────────
+st.markdown("""
+<style>
+/* ── App background ── */
+[data-testid="stAppViewContainer"] {
+    background: #0f1117;
+}
+[data-testid="stHeader"] { background: transparent; }
 
-# Initialize session state
-if 'documents' not in st.session_state:
-    st.session_state.documents = []
-if 'chunks' not in st.session_state:
-    st.session_state.chunks = []
-if 'embedding_manager' not in st.session_state:
-    st.session_state.embedding_manager = None
-if 'agent' not in st.session_state:
-    st.session_state.agent = None
-if 'api_key_set' not in st.session_state:
-    st.session_state.api_key_set = False
+/* ── Sidebar ── */
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%) !important;
+    border-right: 1px solid rgba(167,139,250,0.15);
+}
+[data-testid="stSidebar"] * { color: rgba(255,255,255,0.85) !important; }
 
-# Sidebar for configuration
+/* ── Nav radio buttons → pill nav ── */
+[data-testid="stSidebar"] [role="radiogroup"] {
+    gap: 4px;
+    display: flex;
+    flex-direction: column;
+}
+[data-testid="stSidebar"] [role="radiogroup"] label {
+    display: flex !important;
+    align-items: center !important;
+    padding: 0.55rem 1rem !important;
+    border-radius: 10px !important;
+    font-size: 0.9rem !important;
+    font-weight: 500 !important;
+    cursor: pointer !important;
+    transition: background 0.18s, color 0.18s !important;
+    color: rgba(255,255,255,0.65) !important;
+    border: none !important;
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover {
+    background: rgba(167,139,250,0.12) !important;
+    color: #fff !important;
+}
+[data-testid="stSidebar"] [role="radiogroup"] label[data-baseweb="radio"]:has(input:checked),
+[data-testid="stSidebar"] [role="radiogroup"] label[data-checked="true"] {
+    background: rgba(124,58,237,0.35) !important;
+    color: #c4b5fd !important;
+}
+/* hide the actual radio dot */
+[data-testid="stSidebar"] [role="radiogroup"] [data-testid="stMarkdownContainer"] p {
+    font-size: 0.9rem !important;
+}
+[data-testid="stSidebar"] span[data-baseweb="radio"] > div:first-child {
+    display: none !important;
+}
+
+/* ── Sidebar logout button ── */
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] {
+    background: rgba(239,68,68,0.12) !important;
+    border: 1px solid rgba(239,68,68,0.3) !important;
+    border-radius: 10px !important;
+    color: #fca5a5 !important;
+    font-weight: 600 !important;
+    transition: background 0.18s !important;
+}
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"]:hover {
+    background: rgba(239,68,68,0.25) !important;
+}
+
+/* ── Main content area ── */
+[data-testid="stMainBlockContainer"] {
+    padding-top: 1.5rem;
+}
+
+/* ── Page headings ── */
+h1 { color: #e2e8f0 !important; font-weight: 700 !important; letter-spacing: -0.5px; }
+h2 { color: #cbd5e1 !important; font-weight: 600 !important; }
+h3 { color: #94a3b8 !important; }
+
+/* ── Metric cards ── */
+[data-testid="stMetric"] {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 1rem 1.2rem;
+}
+[data-testid="stMetricLabel"] { color: #94a3b8 !important; font-size: 0.8rem !important; }
+[data-testid="stMetricValue"] { color: #e2e8f0 !important; font-weight: 700 !important; }
+
+/* ── Buttons (primary) ── */
+[data-testid="stBaseButton-primary"] {
+    background: linear-gradient(90deg, #7c3aed, #a78bfa) !important;
+    border: none !important;
+    border-radius: 10px !important;
+    color: #fff !important;
+    font-weight: 600 !important;
+    transition: opacity 0.18s, transform 0.1s !important;
+}
+[data-testid="stBaseButton-primary"]:hover {
+    opacity: 0.88 !important;
+    transform: translateY(-1px);
+}
+[data-testid="stFormSubmitButton"] > button {
+    background: linear-gradient(90deg, #7c3aed, #a78bfa) !important;
+    border: none !important;
+    border-radius: 10px !important;
+    color: #fff !important;
+    font-weight: 600 !important;
+}
+
+/* ── Text inputs ── */
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-testid="stNumberInput"] input {
+    background: rgba(255,255,255,0.05) !important;
+    border: 1px solid rgba(255,255,255,0.12) !important;
+    border-radius: 10px !important;
+    color: #e2e8f0 !important;
+}
+[data-testid="stTextInput"] input:focus,
+[data-testid="stTextArea"] textarea:focus {
+    border-color: #a78bfa !important;
+    box-shadow: 0 0 0 2px rgba(167,139,250,0.2) !important;
+}
+label { color: #94a3b8 !important; font-size: 0.85rem !important; }
+
+/* ── Selectbox / multiselect ── */
+[data-testid="stSelectbox"] > div > div,
+[data-baseweb="select"] > div {
+    background: rgba(255,255,255,0.05) !important;
+    border: 1px solid rgba(255,255,255,0.12) !important;
+    border-radius: 10px !important;
+    color: #e2e8f0 !important;
+}
+
+/* ── Tabs (content area) ── */
+[data-testid="stTabs"] button {
+    color: rgba(255,255,255,0.5) !important;
+    font-weight: 600;
+}
+[data-testid="stTabs"] button[aria-selected="true"] {
+    color: #a78bfa !important;
+    border-bottom-color: #a78bfa !important;
+}
+
+/* ── Dataframe / table ── */
+[data-testid="stDataFrame"] {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.08);
+}
+
+/* ── Expander ── */
+[data-testid="stExpander"] {
+    background: rgba(255,255,255,0.03) !important;
+    border: 1px solid rgba(255,255,255,0.08) !important;
+    border-radius: 12px !important;
+}
+
+/* ── Alerts ── */
+[data-testid="stAlert"] { border-radius: 10px !important; }
+
+/* ── Dividers ── */
+hr { border-color: rgba(255,255,255,0.08) !important; }
+
+/* ── Success / info boxes ── */
+[data-testid="stAlert"][data-type="success"] {
+    background: rgba(16,185,129,0.1) !important;
+    border: 1px solid rgba(16,185,129,0.25) !important;
+}
+[data-testid="stAlert"][data-type="info"] {
+    background: rgba(99,102,241,0.1) !important;
+    border: 1px solid rgba(99,102,241,0.25) !important;
+}
+[data-testid="stAlert"][data-type="error"] {
+    background: rgba(239,68,68,0.1) !important;
+    border: 1px solid rgba(239,68,68,0.3) !important;
+}
+[data-testid="stAlert"][data-type="warning"] {
+    background: rgba(245,158,11,0.1) !important;
+    border: 1px solid rgba(245,158,11,0.25) !important;
+}
+
+/* ── File uploader ── */
+[data-testid="stFileUploaderDropzone"] {
+    background: rgba(124,58,237,0.06) !important;
+    border: 2px dashed rgba(124,58,237,0.35) !important;
+    border-radius: 12px !important;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(167,139,250,0.3); border-radius: 3px; }
+
+/* ── Hide the "Press Enter to submit/apply" input hint (keeps the Enter-to-submit behavior itself) ── */
+[data-testid="InputInstructions"] { display: none !important; }
+</style>
+""", unsafe_allow_html=True)
+
+# ── Database initialisation ───────────────────────────────────────────────────
+if "db" not in st.session_state:
+    st.session_state.db = get_db()
+    seed_defaults(st.session_state.db)
+
+db = st.session_state.db
+
+# ── Authentication gate ───────────────────────────────────────────────────────
+if not st.session_state.get("logged_in"):
+    login_view.show(db)
+    st.stop()
+
+# ── Auto-restore agent (silent) ───────────────────────────────────────────────
+if st.session_state.role == "user" and not st.session_state.get("agent"):
+    api_key = os.environ.get("GROQ_API_KEY", "")
+    try_auto_restore(db, st.session_state.user_id, api_key)
+
+# ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
-    st.header("⚙️ Configuration")
+    # Brand
+    st.markdown("""
+    <div style="padding:1rem 0.5rem 0.8rem; display:flex; align-items:center; gap:0.7rem;">
+        <span style="font-size:2rem;">🤖</span>
+        <div>
+            <div style="font-size:1.1rem; font-weight:700; color:#e2e8f0; line-height:1.1;">Agentic RAG</div>
+            <div style="font-size:0.72rem; color:rgba(255,255,255,0.4); letter-spacing:0.5px;">KNOWLEDGE PLATFORM</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.divider()
+    # User badge
+    role_color = "#f59e0b" if st.session_state.role == "admin" else "#a78bfa"
+    role_label = "Admin" if st.session_state.role == "admin" else "User"
+    st.markdown(f"""
+    <div style="
+        margin: 0 0 1rem 0;
+        padding: 0.6rem 0.9rem;
+        background: rgba(255,255,255,0.05);
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 10px;
+        display: flex; align-items: center; gap: 0.7rem;
+    ">
+        <div style="
+            width:34px; height:34px; border-radius:50%;
+            background: linear-gradient(135deg, #7c3aed, #a78bfa);
+            display:flex; align-items:center; justify-content:center;
+            font-weight:700; font-size:0.9rem; color:#fff; flex-shrink:0;
+        ">{st.session_state.username[0].upper()}</div>
+        <div style="overflow:hidden;">
+            <div style="font-weight:600; font-size:0.88rem; color:#e2e8f0;
+                        white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                {st.session_state.username}
+            </div>
+            <div style="font-size:0.72rem; font-weight:600;
+                        color:{role_color}; letter-spacing:0.3px;">{role_label.upper()}</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    # Chunking strategy
-    st.subheader("Chunking Strategy")
-    strategy = st.selectbox(
-        "Select Strategy",
-        [s.value for s in ChunkingStrategy],
-        key="chunking_strategy"
-    )
-
-    chunk_size = st.slider("Chunk Size (words)", 256, 1024, 512, key="chunk_size")
-    overlap = st.slider("Overlap (words)", 0, 200, 50, key="overlap")
-
-    st.divider()
-
-    # Retrieval
-    st.subheader("Retrieval")
-    k_results = st.slider("Number of Results (k)", 3, 20, 5, key="k_results")
-
-    st.divider()
-
-    # Info
-    st.subheader("ℹ️ System Info")
-    st.info(
-        f"""
-        - **Documents Loaded**: {len(st.session_state.documents)}
-        - **Chunks Created**: {len(st.session_state.chunks)}
-        - **Embedding Manager**: {'✅ Ready' if st.session_state.embedding_manager else '❌ Not Ready'}
-        - **Agent**: {'✅ Ready' if st.session_state.agent else '❌ Not Ready'}
-        """
-    )
-
-# Main tabs
-tab1, tab2, tab3, tab4 = st.tabs(
-    ["📂 Data Setup", "✂️ Chunking", "🤖 Agentic Agentic_RAG", "📊 Logs & Monitor"]
-)
-
-# ============================================================================
-# TAB 1: Data Setup
-# ============================================================================
-with tab1:
-    st.header("📂 Data Setup & Document Loading")
-
-    col1, col2 = st.columns([2, 1])
-
-    with col1:
-        st.subheader("Load Documents")
-        if st.button("🔄 Load Documents from /data"):
-            with st.spinner("Loading documents..."):
-                st.session_state.documents = DocumentLoader.load_documents("data")
-                if st.session_state.documents:
-                    st.success(f"✅ Loaded {len(st.session_state.documents)} documents")
-                else:
-                    st.warning("⚠️ No documents found in /data folder")
-
-    with col2:
-        if st.button("📝 Create Sample Data"):
-            # Create sample documents
-            Path("data").mkdir(exist_ok=True)
-
-            sample_docs = {
-                "machine_learning.txt": """
-Machine Learning Fundamentals
-
-Machine learning is a subset of artificial intelligence that enables systems to learn and improve from experience without being explicitly programmed. There are three main types:
-
-1. Supervised Learning: Learning from labeled data to predict outcomes
-2. Unsupervised Learning: Finding patterns in unlabeled data
-3. Reinforcement Learning: Learning through interaction and rewards
-
-Key Algorithms:
-- Linear Regression: For continuous predictions
-- Logistic Regression: For binary classification
-- Decision Trees: For interpretable decisions
-- Neural Networks: For complex pattern recognition
-- Support Vector Machines: For classification
-
-Applications:
-- Image Recognition
-- Natural Language Processing
-- Recommendation Systems
-- Anomaly Detection
-                """,
-
-                "deep_learning.txt": """
-Deep Learning and Neural Networks
-
-Deep learning uses artificial neural networks with multiple layers (deep architectures) to learn representations of data.
-
-Architecture Types:
-1. Convolutional Neural Networks (CNN): For image and vision tasks
-2. Recurrent Neural Networks (RNN): For sequential data
-3. Transformers: For attention-based learning
-4. Autoencoders: For unsupervised learning
-
-Training Process:
-- Forward Pass: Data flows through network
-- Loss Calculation: Measure prediction error
-- Backpropagation: Compute gradients
-- Weight Updates: Optimize parameters
-
-Recent Breakthroughs:
-- GPT Models: Transformer-based language models
-- Vision Transformers: Attention for images
-- Diffusion Models: Generative modeling
-                """,
-
-                "nlp.txt": """
-Natural Language Processing
-
-NLP enables computers to understand, interpret, and generate human language.
-
-Key Tasks:
-1. Tokenization: Breaking text into words/subwords
-2. Named Entity Recognition: Identifying entities
-3. Sentiment Analysis: Determining emotional tone
-4. Machine Translation: Translating between languages
-5. Question Answering: Finding answers to questions
-6. Text Summarization: Condensing documents
-
-Techniques:
-- Bag of Words: Simple word frequency models
-- Word Embeddings: Word2Vec, GloVe, FastText
-- Transformers: BERT, GPT, T5
-- Large Language Models: GPT-3, Claude, Llama
-
-Applications:
-- Chatbots and Virtual Assistants
-- Email Filtering
-- Voice Assistants
-- Content Recommendation
-                """,
-
-                "rag_systems.txt": """
-Retrieval-Augmented Generation (Agentic_RAG)
-
-Agentic_RAG combines retrieval and generation for knowledge-grounded AI systems.
-
-Components:
-1. Document Storage: Vector databases or FAISS
-2. Retrieval: Finding relevant documents
-3. Ranking: Scoring relevance
-4. Generation: Creating answers from context
-
-Benefits:
-- More accurate answers with source attribution
-- Reduced hallucination
-- Access to external knowledge
-- Explainability
-
-Architecture:
-- Embedding Model: Converts text to vectors
-- Vector Store: Stores and retrieves embeddings
-- Language Model: Generates responses
-- Ranking Component: Orders results by relevance
-
-Use Cases:
-- Question Answering Systems
-- Document Search
-- Customer Support
-- Research Assistance
-                """,
-
-                "guardrails.txt": """
-AI Safety and Guardrails
-
-Guardrails are mechanisms to ensure AI systems operate safely and ethically.
-
-Types of Guardrails:
-1. Input Validation: Filter harmful prompts
-2. Output Filtering: Redact sensitive information
-3. Rate Limiting: Prevent abuse
-4. Monitoring: Track unusual behavior
-5. Explainability: Show reasoning
-
-Safety Considerations:
-- Bias Detection: Identify unfair patterns
-- Toxicity Filtering: Remove harmful content
-- Copyright Protection: Respect intellectual property
-- Privacy: Protect personal information
-
-Best Practices:
-- Regular auditing and testing
-- Clear usage policies
-- Transparency about limitations
-- Continuous monitoring
-                """,
-
-                "embeddings.txt": """
-Embeddings and Vector Representations
-
-Embeddings are numerical representations of text, images, or other data.
-
-Types:
-1. Word Embeddings: Word2Vec, GloVe
-2. Sentence Embeddings: SentenceTransformers
-3. Document Embeddings: Doc2Vec, BERT
-4. Image Embeddings: CLIP, Vision Transformers
-
-Properties:
-- Semantic Similarity: Similar meaning = nearby vectors
-- Dimensionality: Typically 384-1536 dimensions
-- Transferability: Works across domains
-- Interpretability: Hidden representations
-
-Applications:
-- Semantic Search
-- Clustering
-- Classification
-- Similarity Matching
-- Recommendation Systems
-
-Vector Databases:
-- FAISS: Facebook's similarity search
-- Pinecone: Cloud vector database
-- Milvus: Open-source vector DB
-- Weaviate: Vector search engine
-                """
-            }
-
-            for filename, content in sample_docs.items():
-                with open(f"data/{filename}", "w") as f:
-                    f.write(content)
-
-            st.success("✅ Sample documents created in /data folder")
-            st.info("Click 'Load Documents from /data' to load them")
-
-    # Display loaded documents
-    if st.session_state.documents:
-        st.divider()
-        st.subheader("📋 Loaded Documents")
-
-        file_stats = DocumentLoader.get_file_stats(st.session_state.documents)
-
-        # Stats columns
-        col1, col2, col3 = st.columns(3)
-        col1.metric("Total Files", file_stats['total_files'])
-        col2.metric("Total Words", file_stats['total_words'])
-        col3.metric("Total Chunks (before processing)", len(st.session_state.documents))
-
-        # File breakdown
-        st.write("**File Breakdown:**")
-        file_df = []
-        for filename, stats in file_stats['file_breakdown'].items():
-            file_df.append({
-                "File": filename,
-                "Words": stats['word_count'],
-                "Pages": stats['pages']
-            })
-        st.dataframe(file_df, use_container_width=True)
-
-        # Preview
-        if st.checkbox("👁️ Preview Document Content"):
-            selected_file = st.selectbox(
-                "Select document",
-                [doc['file_name'] for doc in st.session_state.documents]
-            )
-
-            preview_doc = next(
-                (d for d in st.session_state.documents if d['file_name'] == selected_file),
-                None
-            )
-
-            if preview_doc:
-                st.text_area(
-                    f"Content: {selected_file}",
-                    value=preview_doc['content'][:1000] + "...",
-                    height=300,
-                    disabled=True
-                )
-
-# ============================================================================
-# TAB 2: Chunking
-# ============================================================================
-with tab2:
-    st.header("✂️ Document Chunking")
-
-    if not st.session_state.documents:
-        st.warning("⚠️ Load documents first in 'Data Setup' tab")
+    # Navigation
+    if st.session_state.role == "admin":
+        nav_options = [
+            "📊  Dashboard",
+            "👥  Users",
+            "💬  All Conversations",
+            "📁  All Documents",
+            "⚙️  Settings",
+            "📋  Audit Log",
+        ]
     else:
-        col1, col2 = st.columns([2, 1])
-
-        with col1:
-            if st.button("🔪 Create Chunks"):
-                with st.spinner("Creating chunks..."):
-                    strategy_enum = ChunkingStrategy[strategy.upper()]
-                    st.session_state.chunks = ChunkingManager.chunk_documents(
-                        st.session_state.documents,
-                        strategy=strategy_enum,
-                        chunk_size=chunk_size,
-                        overlap=overlap
-                    )
-                    st.success(f"✅ Created {len(st.session_state.chunks)} chunks")
-
-        with col2:
-            if st.button("🔄 Rebuild Vector Index"):
-                if not st.session_state.chunks:
-                    st.error("❌ Create chunks first")
-                else:
-                    with st.spinner("Building vector index..."):
-                        try:
-                            api_key = os.environ.get("OPENAI_API_KEY") or st.secrets.get("OPENAI_API_KEY", None)
-                            base_url = os.environ.get("OPENAI_BASE_URL") or st.secrets.get("OPENAI_BASE_URL", None)
-
-                            em = EmbeddingManager(api_key=api_key, base_url=base_url)
-                            em.build_index(st.session_state.chunks)
-                            st.session_state.embedding_manager = em
-
-                            # Initialize agent with same credentials
-                            try:
-                                from openai import OpenAI
-
-                                llm_client = OpenAI(api_key=api_key, base_url=base_url)
-                                # Try different models - change if needed
-                                model_to_use = "gpt-4o-mini"
-                                model_to_use = os.environ.get("LLM_MODEL_NAME") or model_to_use
-                                tool_registry = ToolRegistry(em, llm_client, model=model_to_use)
-                                st.session_state.agent = AgenticRAGEngine(tool_registry)
-                                st.success(f"✅ Vector index built and agent ready (Model: {model_to_use})")
-                            except Exception as e:
-                                st.error(f"Failed to initialize agent: {e}")
-                                logger.error(f"Agent initialization error: {e}")
-
-                        except Exception as e:
-                            st.error(f"❌ Error: {e}")
-                            logger.error(f"Embedding error: {e}")
-
-        if st.session_state.chunks:
-            st.divider()
-            st.subheader("📊 Chunking Statistics")
-
-            chunk_stats = ChunkingManager.get_chunking_stats(st.session_state.chunks)
-
-            col1, col2, col3, col4 = st.columns(4)
-            col1.metric("Total Chunks", chunk_stats['total_chunks'])
-            col2.metric("Avg Chunk Size", f"{chunk_stats['avg_chunk_size']} words")
-            col3.metric("Min Size", f"{chunk_stats['min_chunk_size']} words")
-            col4.metric("Max Size", f"{chunk_stats['max_chunk_size']} words")
-
-            # Preview chunks
-            if st.checkbox("👁️ Preview Chunks"):
-                chunk_index = st.slider(
-                    "Select chunk",
-                    0,
-                    len(st.session_state.chunks) - 1,
-                    key="chunk_preview"
-                )
-
-                chunk = st.session_state.chunks[chunk_index]
-                st.write(f"**Chunk ID**: {chunk['chunk_id']}")
-                st.write(f"**File**: {chunk['file_name']}")
-                st.write(f"**Words**: {chunk['word_count']}")
-                st.text_area("Content", value=chunk['content'], height=250, disabled=True)
-
-# ============================================================================
-# TAB 3: Agentic Agentic_RAG Interface
-# ============================================================================
-with tab3:
-    st.header("🤖 Agentic Agentic_RAG Interface")
-
-    if not st.session_state.agent:
-        st.warning("⚠️ Complete setup in previous tabs first")
-        st.info("Steps: Load Data → Create Chunks → Build Index")
-    else:
-        # Get embedding stats
-        if st.session_state.embedding_manager:
-            emb_stats = st.session_state.embedding_manager.get_embedding_stats()
-
-            col1, col2, col3 = st.columns(3)
-            col1.metric("Indexed Chunks", emb_stats['indexed_chunks'])
-            col2.metric("Embedding Dimension", emb_stats['index_dimension'])
-            col3.metric("Model", emb_stats['model'])
-
-        st.divider()
-
-        # Query input
-        st.subheader("💬 Ask a Question")
-
-        query = st.text_area(
-            "Your Question:",
-            placeholder="E.g., 'Explain machine learning' or 'from machine_learning.txt what is supervised learning?' or 'Please explain in detail about neural networks'",
-            height=100
-        )
-
-        col1, col2, col3 = st.columns(3)
-
-        submit_button = col1.button("🔍 Submit Query", use_container_width=True)
-        clear_button = col2.button("🗑️ Clear", use_container_width=True)
-
-        if clear_button:
-            st.rerun()
-
-        if submit_button and query:
-            with st.spinner("Processing query..."):
-                try:
-                    response = st.session_state.agent.process_query(query, k=k_results)
-
-                    # Display results
-                    st.divider()
-                    st.subheader("📤 Response")
-
-                    # Tool used
-                    col1, col2, col3 = st.columns(3)
-                    col1.metric("Tool Used", response.tool_used.upper())
-                    col2.metric("Execution Time", f"{response.execution_time_ms}ms")
-                    col3.metric(
-                        "Safety Check",
-                        "✅ PASSED" if response.guardrail_check else "❌ FAILED",
-                        delta="Safe" if response.guardrail_check else "Unsafe"
-                    )
-
-                    # Tool reasoning
-                    st.write("**Tool Reasoning:**")
-                    st.info(response.tool_reasoning)
-
-                    # Safety violations
-                    if not response.guardrail_check:
-                        st.warning("⚠️ Safety Guardrail Triggered!")
-                        for violation in response.guardrail_violations:
-                            st.write(f"- {violation}")
-
-                    # Answer
-                    st.write("**Answer:**")
-                    st.success(response.answer)
-
-                    # Metadata
-                    if st.checkbox("📋 Show Metadata"):
-                        st.json(response.metadata)
-
-                    # Save to log
-                    logger.info(f"Query: {query} | Tool: {response.tool_used} | Time: {response.execution_time_ms}ms")
-
-                except Exception as e:
-                    st.error(f"Error processing query: {e}")
-                    logger.error(f"Query error: {e}")
-
-        # Sample queries
-        st.divider()
-        st.subheader("💡 Sample Queries to Try")
-
-        sample_queries = [
-            "What is machine learning?",
-            "from machine_learning.txt what is supervised learning?",
-            "Please explain neural networks in detail",
-            "What are embeddings and how are they used?",
-            "file: deep_learning.txt describe CNNs",
-            "Carefully elaborate on the differences between supervised and unsupervised learning",
-            "What is Agentic_RAG and how does it work?"
+        nav_options = [
+            "📂  Documents",
+            "🔍  Query",
+            "🕑  History",
+            "👤  Profile",
         ]
 
-        cols = st.columns(2)
-        for i, sample_query in enumerate(sample_queries):
-            if cols[i % 2].button(sample_query, key=f"sample_{i}"):
-                st.session_state.sample_query = sample_query
-                st.rerun()
+    st.markdown('<div style="font-size:0.7rem; color:rgba(255,255,255,0.3); '
+                'letter-spacing:1px; padding: 0.3rem 0.2rem 0.4rem; font-weight:600;">'
+                'NAVIGATION</div>', unsafe_allow_html=True)
 
-# ============================================================================
-# TAB 4: Logs & Safety Monitor
-# ============================================================================
-with tab4:
-    st.header("📊 Logs & Safety Monitor")
+    page = st.radio("", nav_options, label_visibility="collapsed")
 
-    if not st.session_state.agent:
-        st.info("ℹ️ Logs will appear here after you run queries")
-    else:
-        col1, col2 = st.columns(2)
+    st.markdown("<div style='flex:1'></div>", unsafe_allow_html=True)
+    st.divider()
 
-        with col1:
-            st.subheader("📈 Agent Statistics")
-            stats = st.session_state.agent.get_statistics()
+    # Agent status indicator (users only)
+    if st.session_state.role == "user":
+        agent_ready = bool(st.session_state.get("agent"))
+        dot = "🟢" if agent_ready else "🔴"
+        status_text = "Index loaded" if agent_ready else "No index — upload docs"
+        st.markdown(f"""
+        <div style="font-size:0.78rem; color:rgba(255,255,255,0.4);
+                    padding:0.4rem 0.2rem; margin-bottom:0.5rem;">
+            {dot} &nbsp;{status_text}
+        </div>
+        """, unsafe_allow_html=True)
 
-            st.metric("Total Queries", stats['total_queries'])
-            st.metric("Avg Execution Time", f"{stats['avg_execution_time_ms']}ms")
-            st.metric("Guardrail Violations", stats['guardrail_violations'])
+    if st.button("Sign Out", use_container_width=True, key="logout_btn"):
+        for key in list(st.session_state.keys()):
+            del st.session_state[key]
+        st.rerun()
 
-            # Tool usage
-            st.write("**Tool Usage Distribution:**")
-            if stats['tool_usage']:
-                tool_usage_df = [
-                    {"Tool": tool, "Count": count}
-                    for tool, count in stats['tool_usage'].items()
-                ]
-                st.dataframe(tool_usage_df, use_container_width=True)
-
-        with col2:
-            st.subheader("🛡️ Safety Guardrails")
-            guardrail_summary = stats['guardrail_monitor_summary']
-
-            st.metric("Total Checks", guardrail_summary['total_checks'])
-            st.metric("Total Violations", guardrail_summary['total_violations'])
-
-            if guardrail_summary['violations']:
-                st.write("**Violations Detected:**")
-                for v in guardrail_summary['violations']:
-                    st.warning(f"Check #{v['check_number']}: {', '.join(v['violations'])}")
-
-        st.divider()
-
-        # Conversation history
-        if st.session_state.agent.conversation_history:
-            st.subheader("💬 Conversation History")
-
-            if st.button("📥 Download as JSON"):
-                json_str = json.dumps(st.session_state.agent.conversation_history, indent=2)
-                st.download_button(
-                    label="Download JSON",
-                    data=json_str,
-                    file_name=f"conversation_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-                    mime="application/json"
-                )
-
-            for i, response in enumerate(st.session_state.agent.conversation_history):
-                with st.expander(f"Query {i + 1}: {response['query'][:50]}..."):
-                    col1, col2, col3 = st.columns(3)
-                    col1.write(f"**Tool**: {response['tool_used']}")
-                    col2.write(f"**Time**: {response['execution_time_ms']}ms")
-                    col3.write(f"**Safe**: {'✅' if response['guardrail_check'] else '❌'}")
-
-                    st.write("**Reasoning**:", response['tool_reasoning'])
-                    st.write("**Answer**:", response['answer'][:300] + "...")
-
-        # Logs file
-        st.divider()
-        st.subheader("📝 System Logs")
-
-        if os.path.exists("logs/rag_system.log"):
-            with open("logs/rag_system.log", "r") as f:
-                logs = f.read()
-
-            st.text_area(
-                "Latest Logs:",
-                value=logs[-2000:] if len(logs) > 2000 else logs,
-                height=300,
-                disabled=True
-            )
-
-            if st.button("📥 Download Logs"):
-                st.download_button(
-                    label="Download Log File",
-                    data=logs,
-                    file_name=f"rag_system_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log",
-                    mime="text/plain"
-                )
-
-st.divider()
-st.markdown("---")
-st.markdown(
-    """
-    <div style='text-align: center'>
-    <p>🤖 Agentic Agentic_RAG System | Production-Grade Implementation</p>
-    <p>Built with Streamlit, FAISS, OpenAI, and Python</p>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+# ── Route ─────────────────────────────────────────────────────────────────────
+if st.session_state.role == "admin":
+    if "Dashboard" in page:
+        admin_dashboard.show(db)
+    elif "Users" in page:
+        admin_users.show(db)
+    elif "All Conversations" in page:
+        admin_conversations.show(db)
+    elif "All Documents" in page:
+        admin_documents.show(db)
+    elif "Settings" in page:
+        admin_settings.show(db)
+    elif "Audit Log" in page:
+        admin_audit.show(db)
+else:
+    if "Documents" in page:
+        user_documents.show(db)
+    elif "Query" in page:
+        user_query.show(db)
+    elif "History" in page:
+        user_history.show(db)
+    elif "Profile" in page:
+        user_profile.show(db)

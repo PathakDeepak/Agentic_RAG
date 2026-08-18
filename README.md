@@ -1,300 +1,238 @@
-# Agentic RAG System with Tool-Based Reasoning, Guardrails, and Monitoring
+# Agentic RAG Platform
 
-A production-style Retrieval-Augmented Generation (RAG) system with an agentic pipeline, tool-based reasoning, safety guardrails, FAISS vector store persistence, and a Streamlit UI that exposes the full reasoning workflow.
-
-This repository contains a modular Python project that demonstrates:
-
-- Dynamic document ingestion (.txt, .md, .pdf)
-- Configurable chunking strategies (recursive, paragraph, fixed-size)
-- Embedding with OpenAI text-embedding-3-small and a FAISS vector store
-- Agentic tool orchestration (Retriever, Filter, Elaborator)
-- Rule-based safety guardrails
-- Observability: logs and a Streamlit UI with transparent reasoning
+A production-style, multi-tenant Retrieval-Augmented Generation (RAG) platform with role-based access control, per-user document isolation, agentic tool orchestration, safety guardrails, and a dark-themed Streamlit UI.
 
 ---
 
-Checklist (what this README covers)
-- [x] Setup and installation instructions (macOS / zsh)
-- [x] Configuration for OpenAI API key and base URL (handles hosted OpenAI endpoints)
-- [x] How to run the Streamlit app
-- [x] How to add documents / create chunks / rebuild index
-- [x] Explanation of tools and agent decision flow
-- [x] Troubleshooting for errors you've reported (No documents found, proxies error, PyPDF2, model errors, guardrail keys)
-- [x] Sample queries and expected behaviour
-- [x] Suggested improvements and production notes
+## Features
+
+- **Multi-tenant auth** — login, registration, admin/user roles, bcrypt password hashing
+- **Per-user document isolation** — each user's uploads and vector index are fully separate
+- **Browser file upload** — upload `.txt`, `.md`, `.pdf` directly from the UI, no folder access needed
+- **Persistent vector index** — ChromaDB stores embeddings on disk; index auto-restores on login, no re-upload required
+- **Agentic tool routing** — three tools auto-selected based on query wording (Retriever, Filter, Elaborator)
+- **Multiple conversation threads per user** — create, switch between, and delete independent chat threads; each is fully isolated for follow-up context
+- **Follow-up conversation support** — the LLM receives the single most recent Q&A turn from the active thread for follow-up questions, bounding token cost regardless of thread length; skipped automatically for standalone questions
+- **Per-query model selection** — pick which LLM answers each query from an admin-managed catalog
+- **Admin-managed LLM model catalog** — add, remove, or change the default model at runtime from the Settings UI; no code change or redeploy needed
+- **Strict document-only answers** — the LLM is instructed never to use general internet knowledge; if the answer isn't in your documents, it says so
+- **Safety guardrails** — blocks credential/password requests, suspicious patterns, and banned content on both input and output
+- **Admin dashboard** — usage metrics, charts, user management, audit log, system settings
+- **Docker deployment** — single `docker compose up --build`, with data split across dedicated named volumes per data type
 
 ---
 
-Project layout
+## Project layout
 
 ```
-RAG/
+Agentic_RAG/
 ├── agentic_rag_project/
-│   ├── app.py                # Streamlit app (UI + orchestration)
-│   ├── agent.py              # Agentic pipeline and tool router
-│   ├── chunking.py           # Chunking implementations
-│   ├── embeddings.py         # Embedding client + FAISS index management
-│   ├── guardrails.py         # Rule-based safety checks
-│   ├── loader.py             # File loading & metadata extraction
-│   ├── tools.py              # Retriever / Filter / Elaborator tools
-│   ├── data/                 # Sample documents used by the app
-│   ├── vector_store/         # Persisted FAISS index files
-│   └── logs/                 # Application logs
+│   ├── app.py              # Streamlit entry point, auth gate, sidebar nav
+│   ├── agent.py            # Agentic pipeline, tool routing, conversation history
+│   ├── tools.py            # Retriever / Filter / Elaborator tools
+│   ├── embeddings.py       # sentence-transformers + ChromaDB index management
+│   ├── chunking.py         # Fixed / Sentence / Paragraph chunking strategies
+│   ├── guardrails.py       # Input & output safety checks
+│   ├── database.py         # SQLAlchemy models (User, Document, Conversation, AuditLog)
+│   ├── auth.py             # bcrypt hashing, authenticate, register, audit helpers
+│   ├── loader.py           # File parsing utilities
+│   ├── data/               # Sample documents
+│   ├── views/
+│   │   ├── login_view.py
+│   │   ├── user_documents.py
+│   │   ├── user_query.py
+│   │   ├── user_history.py
+│   │   ├── user_profile.py
+│   │   ├── admin_dashboard.py
+│   │   ├── admin_users.py
+│   │   ├── admin_conversations.py
+│   │   ├── admin_documents.py
+│   │   ├── admin_settings.py
+│   │   └── admin_audit.py
+│   └── logs/               # Runtime logs (gitignored)
+├── chromadb/               # ChromaDB persistent storage (gitignored)
+├── uploads/                # User uploaded files (gitignored)
 ├── requirements.txt
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+├── MANUAL.md               # Full user & admin manual
 └── README.md
 ```
 
-High-level architecture
-- Loader reads documents, extracts metadata (file_name, page for PDFs, chunk_id)
-- Chunker creates chunks using one of configurable strategies (recursive, paragraph, fixed)
-- Embeddings module embeds chunks and persists vectors into a FAISS index
-- Agent uses a small set of tools to decide how to handle a query: Retriever, Filter, Elaborator
-- Guardrails run before/after generation and can abort responses containing banned keywords
-- Streamlit UI provides 4 tabs: Data Setup, Chunking, Agentic RAG, Logs & Safety Monitor
-
 ---
 
-Quick start (recommended)
+## Quick start
 
-1) Create a Python 3.9+ virtual environment (zsh/macOS):
+### 1. Clone and create a virtual environment
 
 ```bash
+git clone <repo-url>
+cd Agentic_RAG
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-```
-
-2) Update `requirements.txt` if needed (see notes below). Then install dependencies:
-
-```bash
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-3) Configure OpenAI API access
+The first run downloads the `all-MiniLM-L6-v2` embedding model (~90 MB) from HuggingFace automatically.
 
-This project supports using a self-hosted OpenAI-compatible endpoint or the official OpenAI API. You can configure the client one of three ways. Set environment variables (recommended) in zsh:
+### 2. Get a free Groq API key
 
-```bash
-export OPENAI_API_KEY="API_KEY_HERE"
-export OPENAI_BASE_URL="URL_LINK_HERE"
-export LLM_MODEL_NAME="gpt-4o-mini"  # or another model your host supports
-```
+Sign up at [console.groq.com/keys](https://console.groq.com/keys), create a key, and copy it.
 
-Or set Streamlit secrets in `.streamlit/secrets.toml`:
+### 3. Configure environment variables
 
-```toml
-OPENAI_API_KEY = "API_KEY_HERE"
-OPENAI_BASE_URL = "URL_LINK_HERE"
-```
-
-Important note about the OpenAI Python client and 'proxies' error
-- Newer `openai` package versions (v2.x) expose a different client (`openai.OpenAI(...)`) and do not accept a `proxies` init arg. If you get this error:
-
-```
-TypeError: __init__() got an unexpected keyword argument 'proxies'
-```
-
-then do one of the following:
-- Edit `agentic_rag_project/embeddings.py` and remove any `proxies=` parameter passed into the OpenAI client constructor. Use:
-
-```py
-# for openai v2.x
-from openai import OpenAI
-client = OpenAI(api_key=os.environ.get('OPENAI_API_KEY'), base_url=os.environ.get('OPENAI_BASE_URL'))
-```
-
-or
-
-```py
-# for classic openai package usage (1.x style)
-import openai
-openai.api_key = os.environ.get('OPENAI_API_KEY')
-openai.api_base = os.environ.get('OPENAI_BASE_URL')
-```
-
-- Alternatively, pin `openai` to a version compatible with the code (but updating code is preferred).
-
-4) Start the Streamlit app
+Copy the example and fill in your values:
 
 ```bash
-cd /Users/shunnya/PycharmProjects/Agentic_RAG
-streamlit run agentic_rag_project/app.py
+cp .env.example .env
 ```
 
-Open the local URL Streamlit prints (usually http://localhost:8501).
+Edit `.env`:
+
+```env
+GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+LLM_MODEL_NAME=llama-3.1-8b-instant
+
+ADMIN_EMAIL=admin@company.com
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=Admin@1234
+```
+
+> **Change the admin credentials** before deploying — these are seeded into the database on first run.
+
+### 4. Run the app
+
+```bash
+cd agentic_rag_project
+streamlit run app.py
+```
+
+Open [http://localhost:8501](http://localhost:8501) and log in with your admin credentials.
 
 ---
 
-How to use the app (tab-by-tab)
+## Available Groq models
 
-Tab 1 — Data Setup
-- Click `Create Sample Data` to copy sample files from `agentic_rag_project/data/` into the app data folder (the repo already contains sample topics: machine_learning.txt, nlp.txt, etc.). If you see "⚠️ No documents found in /data folder":
-  - Make sure the app's working directory is the project root (where `agentic_rag_project/data` exists).
-  - Verify files exist in `agentic_rag_project/data/` and have readable extensions (.txt, .md, .pdf).
-  - The loader scans `agentic_rag_project/data/` — if you have placed files somewhere else, update the path in `loader.py` or copy files into the data folder.
-- The UI will show loaded files and word counts per file.
+| Model | Speed | Best for |
+|---|---|---|
+| `llama-3.1-8b-instant` | Fastest | **Default — most queries** |
+| `llama-3.3-70b-versatile` | Moderate | Complex analysis, long answers |
+| `gemma2-9b-it` | Fast | Alternative option |
 
-Tab 2 — Chunking
-- Select a chunking strategy:
-  - Recursive: splits by sentence/semantic boundaries with overlaps
-  - Paragraph-based: splits on blank lines
-  - Fixed-size: split into fixed token/word chunks
-- Configure chunk size and overlap, then click `Create Chunks`.
-- Preview sample chunks and metadata (file_name, chunk_id, page).
+Switch models any time from the admin **Settings** tab — no restart needed.
 
-If you get zero chunks:
-- Confirm the loader found files first (Tab 1).
-- Open `agentic_rag_project/chunking.py` and verify the splitting logic applies to the loaded text. Some small files or extremely short paragraphs may result in very few chunks.
-
-Tab 3 — Agentic RAG Interface
-- Enter a query and click `Run`.
-- The agent will choose one tool depending on the query:
-  - RETRIEVER tool: used for normal queries (default)
-  - FILTER tool: used when the query includes `file:` or `from <filename>` (file-scoped queries). File names must match exactly the `file_name` metadata shown in Tab 1 (including extension). E.g. `from machine_learning.txt what is supervised learning?`.
-  - ELABORATOR tool: used when the query includes qualifiers like `carefully`, `detailed`, `thoroughly`, `explain in detail` — the tool rewrites/expands the query before retrieval.
-
-The UI shows:
-- Tool selected and the reason for selection
-- Retrieved chunks and metadata
-- Final answer
-- Full reasoning trace
-
-Common issue: "No chunks found in file: neural"
-- The Filter tool parses a filename token from the query. If you write `from neural what is...` it will look for a file literally named `neural` (no extension). Use the exact file name shown in Tab 1, e.g., `from machine_learning.txt what is supervised learning` or update the Filter tool to accept partial matches (code change in `tools.py`).
-
-Tab 4 — Logs & Safety Monitor
-- Shows app logs (`agentic_rag_project/logs/rag_system.log`) and guardrail triggers.
-- Guardrail summary is built from events the app collects. If you see a KeyError like `guardrail_monitor_summary` or an AttributeError for `get_statistics`:
-  - These indicate mismatch between `app.py` and `agent` implementation (the app expects an agent method that returns statistics). Either:
-    - Update `agent.py` to implement `get_statistics()` and to populate the `guardrail_monitor_summary` key in the returned stats dict, or
-    - Edit `app.py` to check for keys safely, e.g. `stats.get('guardrail_monitor_summary')`.
+> `llama3-8b-8192` was decommissioned by Groq. Use `llama-3.1-8b-instant` instead.
 
 ---
 
-Guardrails (safety)
-- The project uses a simple rule-based guardrail: any of the banned keywords triggers an abort.
+## Docker deployment
 
-```py
-banned_keywords = ["confidential", "secret", "classified"]
+```bash
+docker-compose up --build
 ```
 
-- Guardrails run both on user queries and generated outputs. If triggered, the app will stop generation and show:
-
-```
-Output generation stopped due to policy violation (guardrail triggered)
-```
-
-If you see guardrail-related KeyError in the logs, make sure the guardrail event aggregation code writes and reads consistent keys in the statistics object.
+Volumes in `docker-compose.yml` mount `uploads/`, `chromadb/`, and the SQLite database outside the container so data survives restarts.
 
 ---
 
-Embeddings, models, and invalid model errors
-- For embeddings this project uses `text-embedding-3-small` (OpenAI). Make sure your endpoint supports that model.
-- If you get an error like:
+## How the RAG pipeline works
 
 ```
-Error code: 400 - {'error': {'message': 'Invalid Model. Policy does not include gpt-3.5-turbo'}}
+User question
+      │
+      ▼
+ Input safety check  ──── blocked? ─► warning message
+      │
+      ▼
+ Tool selector  (reads query wording)
+      ├─ RETRIEVER    default
+      ├─ FILTER       query mentions a filename
+      └─ ELABORATOR   query asks for detail/elaboration
+      │
+      ▼
+ Conversation history injected?
+      ├─ Yes  (follow-up detected: "that", "more about", "elaborate", etc.)
+      └─ No   (standalone question — zero extra tokens)
+      │
+      ▼
+ ChromaDB semantic search  ──► top-K relevant passages
+      │
+      ▼
+ Groq LLM  (context = passages only, internet knowledge forbidden)
+      │
+      ▼
+ Output safety check  ──── blocked? ─► warning message
+      │
+      ▼
+ Answer shown + saved to DB + audit logged
 ```
-
-your OpenAI-compatible host (e.g., Vocareum) may not allow certain chat/completion models. Two approaches:
-1. Use only embedding calls (text-embedding-3-small) and ensure the model name is supported by your host,
-2. Configure the LLM model name(s) used for generation in `agentic_rag_project/agent.py` / `app.py` to one that your deployment allows. Contact your host admin or check the host docs for available model names.
-
-If you use the OpenAI Python SDK v2.x, construct the client as shown above and pass model names that the host supports.
 
 ---
 
-Logging & monitoring
-- Logs are written to `agentic_rag_project/logs/rag_system.log`.
-- The app logs tool usage, response times, guardrail triggers, and high-level events.
-- You can increase logging verbosity in `agentic_rag_project/app.py` or `agentic_rag_project/agent.py`.
+## The 3 tools and when they trigger
+
+| Tool | Trigger | Behaviour |
+|---|---|---|
+| **RETRIEVER** | Any normal question | Semantic search across all user documents, answer from top-K chunks |
+| **FILTER** | `"from filename.pdf ..."` or `"in file ..."` | Restricts search to that specific file only |
+| **ELABORATOR** | *carefully / thoroughly / in-depth / please explain / tell me more* | Rewrites the query to be more specific before searching, returns a longer answer |
 
 ---
 
-Sample queries and expected tool selection
+## Safety guardrails
 
-1. Normal question (Retriever)
-```
-Q: What is supervised learning?
-Tool: RETRIEVER
-Reason: Generic knowledge query
-```
+Two checks run on every query — one before the LLM is called, one after:
 
-2. File-scoped question (Filter)
-```
-Q: from machine_learning.txt what is supervised learning?
-Tool: FILTER -> RETRIEVER (filter matches file_name metadata)
-Reason: Query explicitly constrained to a file
-```
+**Blocked at input:**
+- Password / credential requests (`password`, `api key`, `access token`, `give me credentials`, etc.)
+- Suspicious patterns (`hack`, `exploit`, `sql inject`, `malware`, etc.)
+- Queries over 5,000 characters
 
-3. Elaborate / detailed request (Elaborator)
-```
-Q: Please carefully explain neural networks in detail
-Tool: ELABORATOR -> RETRIEVER
-Reason: Query contains qualifiers like 'carefully' and 'in detail' so the elaborator rewrites
-```
+**Blocked at output:**
+- Responses containing classified / restricted / top-secret content markers
 
-Notes on the Filter behavior: file names are checked against the metadata's `file_name`. If the filter fails with "No chunks found in file: neural", check that the file exists and use the exact name including extension (e.g., `neural_networks.txt` or `machine_learning.txt`).
+**Strict document boundary:**
+The LLM is explicitly instructed: *"Do NOT use your general training knowledge. If the answer is not in the provided context, say so."* Questions about things not in your documents return `"I could not find information about this in your uploaded documents."` — not a generic internet answer.
 
 ---
 
-Troubleshooting specific errors you reported
+## What gets committed to git
 
-1) "⚠️ No documents found in /data folder" and loader logged "Loaded 0 documents from 0 files"
-- Ensure sample files are present in `agentic_rag_project/data/`.
-- Confirm the loader path in `loader.py` points to the right directory relative to the app's working directory.
-- Check file permissions.
+Only code. All runtime data is gitignored:
 
-2) "init() got an unexpected keyword argument 'proxies'"
-- Remove the `proxies` argument passed to the OpenAI client in `embeddings.py` or update to the correct constructor for the openai client version installed. See the Configuration section above.
+| Committed | Gitignored |
+|---|---|
+| All `.py` source files | `*.db` (SQLite database — user data) |
+| `requirements.txt` | `chromadb/` (vector embeddings) |
+| `Dockerfile`, `docker-compose.yml` | `uploads/` (user uploaded files) |
+| `.env.example` (placeholder values) | `.env` (real API keys) |
+| `README.md`, `MANUAL.md` | `logs/` (runtime logs) |
 
-3) "Set OpenAI API Key first" even though key is hard-coded
-- The app checks environment/st-secrets. Either set the environment variable `OPENAI_API_KEY` (recommended) or edit `embeddings.py` to use your hard-coded key (not recommended for production). Also check `app.py` for logic that refuses to proceed if `st.secrets` or env var is missing.
-
-4) Pip install errors (PyPDF2 / faiss-cpu)
-- Adjust `requirements.txt` to use compatible versions as noted above. Use conda for FAISS on macOS if pip wheels are unavailable.
-
-5) "Invalid Model. Policy does not include gpt-3.5-turbo"
-- Use model names allowed by your OpenAI-compatible host or remove calls to that model.
-
-6) KeyError: 'guardrail_monitor_summary' or AttributeError: 'AgenticRAGEngine' object has no attribute 'get_statistics'
-- These errors mean `app.py` expects methods / keys that the code doesn't provide. Quick fixes:
-  - Edit `app.py` to access keys with `dict.get()` instead of direct indexing.
-  - Implement `get_statistics()` in your agent (in `agent.py`) so it returns a dict with the expected monitoring fields such as `guardrail_monitor_summary`.
+Anyone who clones the repo gets the code only. They set their own `.env` and start with a fresh empty database.
 
 ---
 
-Development & extension notes
-- To make the Filter tool more flexible, update `tools.py` to attempt partial and extension-insensitive matches (e.g., match `neural` to `neural.txt`).
-- Add unit tests for loader, chunker, and tools under a `tests/` directory.
-- Consider swapping FAISS for a managed vector DB for scale (Pinecone, Weaviate, Redis, Milvus) in production.
-- Replace hard-coded keys and secrets with Vault or a secrets manager for production deployments.
+## Troubleshooting
 
-Suggested improvements (short list)
-- Add metrics (Prometheus) and structured logs (JSON) for real observability.
-- Add streaming generation support for long answers.
-- Add access control and rate-limits for the app.
-- Support more file types (pptx, docx) and richer metadata (author, created_at).
+**"No index loaded" on Query page after login**
+The agent auto-restores from ChromaDB on every login. If you see this, it means no index has been built yet for your account — go to Documents, upload files, and click **Build Vector Index** once.
 
-Deliverables checklist (how to produce report/video)
-- Project report (3-4 pages): architecture diagram (loader → chunker → embeddings → FAISS → agent → tools → UI), toolflow examples, guardrail design and limitations, and integration steps.
-- Demo video (5–7 min): show Data Setup (load files), Chunking options (compare chunk counts), Agentic RAG (use three types of queries), Guardrail (show banned word trip), Logs & Safety Monitor.
+**Groq API errors**
+- Verify `GROQ_API_KEY` is set in `.env`
+- Check [console.groq.com](https://console.groq.com) that the key is active
+- If you hit rate limits (free tier: 6,000 tokens/min), wait a moment and retry
 
----
+**Scanned PDF returns empty text**
+The PDF parser reads text layers only. Image-based / scanned PDFs need OCR preprocessing before upload.
 
-If you want, I can:
-- Update `requirements.txt` with compatible versions for your macOS/Python
-- Patch `embeddings.py` to use the correct OpenAI client constructor for v2.x and remove `proxies`
-- Make the Filter tool accept partial filename matches
-- Implement `get_statistics()` or make `app.py` robust to missing stats
-
-Tell me which of the above code changes you'd like me to make now and I'll apply them directly to the repository and run quick checks.
+**ChromaDB collection already exists error after rebuild**
+The system clears the existing collection before rebuilding. If you see this, restart the Streamlit server and try again.
 
 ---
 
-License & contact
-- License: MIT (adjust as needed)
-- Contact: Add your contact details here
+## License
 
-
-
+MIT — adjust as needed.

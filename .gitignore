@@ -19,12 +19,16 @@ venv/
 *.env
 
 # Logs and runtime data
+logs/
 agentic_rag_project/logs/
 *.log
 
 # Vector DB / index (do not commit binary indexes)
 agentic_rag_project/vector_store/
 *.faiss
+
+# ChromaDB persistent storage (contains user embeddings — never commit)
+chromadb/
 
 # Build / dist
 build/
@@ -33,3 +37,8 @@ dist/
 
 # MacOS
 .DS_Store
+
+# User uploads and database (production data — never commit)
+uploads/
+agentic_rag_project/uploads/
+*.db
